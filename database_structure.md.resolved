@@ -1,0 +1,195 @@
+# Analisis Struktur Database
+
+## 1. Nama Database
+**Database Name:** `db_rekam_medis`
+
+## 2. Daftar Tabel dan Fungsinya
+Database ini difungsikan untuk Sistem Informasi Manajemen Rumah Sakit (SIMRS) atau Klinik, berisikan 8 buah tabel berelasi:
+1. **`users`**: Berfungsi menyimpan data otentikasi (login) untuk Admin, Dokter, dan Pasien.
+2. **`pasien`**: Tabel master utama yang menampung informasi data diri pasien (NIK, Nama, Tanggal Lahir, dll).
+3. **`pasien_detail`**: Berfungsi sebagai tabel ekstensi (pelengkap) catatan klinis dan fisik seorang pasien seperti golongan darah, cacat/alergi, tinggi dan berat tubuh.
+4. **`dokter`**: Tabel master untuk profil dokter (NIP, Spesialisasi, Jadwal Praktek).
+5. **`staff`**: Tabel master mengelola pegawai/admin di puskesmas atau rumah sakit di luar dokter (meskipun saat ini `users` tipe admin berdiri sendiri tanpa terikat reference ID, kemungkinan dirancang agar role tambahan dapat tertata).
+6. **`obat`**: Berfungsi mengatur ketersediaan perbekalan/stok apotek dan master obat-obatan beserta harganya.
+7. **`rekam_medis`**: Tabel transaksional harian yang merekam jalannya pelayanan. Menyatukan data Pasein, keluhan, hingga diagnosa medis.
+8. **`resep`**: Tabel detail transaksional yang menjabarkan obat apa saja yang diresepkan dan jumlahnya, mengikat tepat pada 1 data rekam medis.
+
+## 3. Relasi Antar Tabel
+Sistem ini menggunakan Relasi Databasenya sebagai berikut:
+
+* **One to One (1:1)**
+  - **`pasien` ↔ `pasien_detail`**: 1 Orang pasien hanya memiliki 1 catatan kelengkapan fisik/klinis, begitupun sebaliknya.
+* **One to Many (1:N)**
+  - **`pasien` ↔ `rekam_medis`**: 1 Orang pasien bisa melakukan kunjungan berulang kali dan memiliki BANYAK data rekam medis.
+  - **`dokter` ↔ `rekam_medis`**: 1 Orang dokter mampu memeriksa dan menerbitkan BANYAK data rekam medis untuk banyak pasien dalam sehari.
+  - **`rekam_medis` ↔ `resep`**: 1 Dokumen kunjungan / rekam medis bisa memiliki BANYAK item obat yang diresepkan untuk diminum pasien.
+  - **`obat` ↔ `resep`**: 1 Obat di inventaris bisa ditulis di BANYAK keranjang daftar resep berbeda.
+  - **`dokter` ↔ `resep`**: 1 Dokter bisa melakukan validasi/klaim BANYAK resep (pada sistem ini ada konsep "diklaim_oleh").
+
+*(Note: Relasi logical juga terdapat pada tabel `users` dengan tabel target (`dokter`/`pasien`) tergantung jabatannya, meskipun tidak dikonkretkan sebagai constraint FK fisik `FOREIGN KEY`).*
+
+## 4. Konsep Kunci dan Atribut
+- **Primary Key (PK)**: Kolom utama unik untuk mengidentifikasi 1 baris mutlak di dalam tabel dan tidak boleh *NULL*. (Contoh: Semua kolom `id` pada hampir tiap tabel dan `id_pasien` di `pasien_detail`).
+- **Foreign Key (FK)**: Kunci Penghubung. Atribut suatu tabel yang merujuk pada Primary Key tabel lainnya. Ini memastikan *Referential Integrity*—misal data resep tak bisa dibuat tanpa merujuk `id_rekam_medis` yang eksis.
+  - *Contoh: `id_pasien` di rekam_medis menuju `pasien(id)`* 
+- **Candidate Key (Kunci Kandidat)**: Atribut selain PK namun memiliki sifat tunggal (unik/unique). Jika seandainya relasi tidak menggunakan urutan angka `id`, kolom ini dipenuhi kriteria sebagai Primary Key.
+  - *Contoh: `nik` di tabel pasien, `nip` di dokter/staff, `no_rm` di rekam_medis, dan `username` di tabel users.*
+- **Attributes (Atribut)**: Segala komponen properti entitas. (Contoh: `nama`, `alamat`, `jenis_kelamin`, `stok`).
+
+## 5. ERD Diagram 
+
+### A. Tampilan Visual (Mermaid)
+
+```mermaid
+erDiagram
+    USERS {
+        int id PK
+        varchar username UK
+        varchar password
+        enum role
+        int id_referensi "Candidate FK"
+    }
+
+    PASIEN ||--|| PASIEN_DETAIL : memiliki
+    PASIEN {
+        int id PK
+        varchar nik UK
+        varchar nama
+        enum jenis_kelamin
+        date tanggal_lahir
+        text alamat
+        varchar no_telepon
+    }
+
+    PASIEN_DETAIL {
+        int id_pasien PK "FK"
+        enum golongan_darah
+        int tinggi_badan
+        int berat_badan
+        text riwayat_alergi
+    }
+
+    DOKTER {
+        int id PK
+        varchar nip UK
+        varchar nama
+        varchar spesialisasi
+        varchar email
+        varchar no_telepon
+        varchar jadwal_praktek
+        enum status
+    }
+
+    STAFF {
+        int id PK
+        varchar nip UK
+        varchar nama
+        varchar jabatan
+        varchar no_telepon
+        enum status
+    }
+
+    OBAT {
+        int id PK
+        varchar nama_obat
+        varchar jenis
+        varchar satuan
+        int stok
+        decimal harga
+    }
+
+    PASIEN ||--o{ REKAM_MEDIS : diperiksa_dalam
+    DOKTER ||--o{ REKAM_MEDIS : memeriksa
+    REKAM_MEDIS {
+        int id PK
+        varchar no_rm UK
+        int id_pasien FK
+        int id_dokter FK
+        date tanggal_pemeriksaan
+        text keluhan
+        text diagnosa
+        text tindakan
+        text keterangan
+    }
+
+    REKAM_MEDIS ||--|{ RESEP : menyertakan_obat
+    OBAT ||--o{ RESEP : terdaftar_dalam
+    DOKTER ||--o{ RESEP : diklaim_oleh
+    RESEP {
+        int id PK
+        int id_rekam_medis FK
+        int id_obat FK
+        varchar nama_obat
+        varchar dosis
+        varchar aturan_pakai
+        int jumlah
+        text keterangan
+        enum status
+        int diklaim_oleh FK
+    }
+```
+
+### B. PlantUML / Code Draw.io (Text-Pasting)
+*(Simpan format di bawah ini, buka Draw.io, pilih menu **Arrange > Insert > Advanced > SQL / Mermaid** lalu paste untuk auto-generate kotak ERD di draw.io).*
+
+```sql
+CREATE TABLE users (
+  id INT PRIMARY KEY,
+  username VARCHAR(50),
+  role ENUM
+);
+
+CREATE TABLE pasien (
+  id INT PRIMARY KEY,
+  nik VARCHAR(16),
+  nama VARCHAR(100),
+  jenis_kelamin ENUM,
+  tanggal_lahir DATE
+);
+
+CREATE TABLE pasien_detail (
+  id_pasien INT PRIMARY KEY,
+  golongan_darah ENUM,
+  tinggi_badan INT,
+  riwayat_alergi TEXT
+);
+
+CREATE TABLE dokter (
+  id INT PRIMARY KEY,
+  nip VARCHAR(20),
+  nama VARCHAR(100),
+  spesialisasi VARCHAR(100)
+);
+
+CREATE TABLE obat (
+  id INT PRIMARY KEY,
+  nama_obat VARCHAR(100),
+  jenis VARCHAR(50),
+  stok INT,
+  harga DECIMAL
+);
+
+CREATE TABLE rekam_medis (
+  id INT PRIMARY KEY,
+  no_rm VARCHAR(20),
+  id_pasien INT,
+  id_dokter INT,
+  tanggal_pemeriksaan DATE,
+  keluhan TEXT,
+  diagnosa TEXT
+);
+
+CREATE TABLE resep (
+  id INT PRIMARY KEY,
+  id_rekam_medis INT,
+  id_obat INT,
+  dosis VARCHAR(100),
+  aturan_pakai VARCHAR(255)
+);
+
+ALTER TABLE pasien_detail ADD FOREIGN KEY (id_pasien) REFERENCES pasien (id);
+ALTER TABLE rekam_medis ADD FOREIGN KEY (id_pasien) REFERENCES pasien (id);
+ALTER TABLE rekam_medis ADD FOREIGN KEY (id_dokter) REFERENCES dokter (id);
+ALTER TABLE resep ADD FOREIGN KEY (id_rekam_medis) REFERENCES rekam_medis (id);
+ALTER TABLE resep ADD FOREIGN KEY (id_obat) REFERENCES obat (id);
+```

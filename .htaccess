@@ -1,0 +1,9 @@
+RewriteEngine On
+
+# Redirect untuk cetak rekam medis via Clean URL, e.g. domain/admin/RM-2026-X
+RewriteRule ^(admin|dokter)/(RM-[A-Za-z0-9-]+)$ $1/cetak_rm?no_rm=$2 [QSA,L]
+
+# Allow direct access to non-existent files to map to .php
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteRule ^([^\.]+)$ $1.php [NC,L]
